@@ -25,9 +25,10 @@ export const GrammarlyExtractSchema = z.object({
     .number()
     .min(0)
     .max(100)
+    .nullable()
     .optional()
     .describe(
-      "Overall Grammarly performance score if visible in the interface. Optional.",
+      "Overall Grammarly performance score if visible in the interface. Set to null if not visible.",
     ),
   notes: z
     .string()

@@ -1,6 +1,6 @@
 # Grammarly MCP Server
 
-Single-tool Model Context Protocol (MCP) server for AI detection and plagiarism scoring via Grammarly's web interface. Supports two browser automation providers: **Stagehand + Browserbase** (default) and **Browser Use Cloud** (fallback).
+Single-tool Model Context Protocol (MCP) server for AI detection and plagiarism scoring via Grammarly's web interface. Supports three browser automation providers: **Stagehand + Browserbase** (cloud, recommended), **Local Playwright** (local browser), and **Browser Use Cloud** (cloud, legacy).
 
 ## What it does
 
@@ -65,7 +65,37 @@ claude mcp add grammarly -- node $(pwd)/dist/server.js
 claude "Use grammarly_optimize_text with mode score_only on: Hello world test"
 ```
 
-### Option B: Browser Use Cloud (Legacy)
+### Option B: Local Playwright
+
+**Prerequisites:** Node.js 18+, Grammarly Pro account, local Chromium installation
+
+```bash
+# 1. Clone and build
+git clone https://github.com/BjornMelin/grammarly-mcp.git
+cd grammarly-mcp
+pnpm install && pnpm build
+
+# 2. Install Playwright browsers
+pnpm playwright install chromium
+
+# 3. Set up Claude Code CLI
+npm install -g @anthropic-ai/claude-code
+claude login
+
+# 4. Configure environment
+cp .env.example .env
+# Set BROWSER_PROVIDER=local-playwright
+# Optionally set LOCAL_BROWSER_USER_DATA_DIR for persistent login
+
+# 5. Add to Claude Code
+claude mcp add grammarly -- node $(pwd)/dist/server.js
+
+# 6. First run - manual Grammarly login required
+# The browser will open and wait for you to log in
+claude "Use grammarly_optimize_text with mode score_only on: Hello world test"
+```
+
+### Option C: Browser Use Cloud (Legacy)
 
 **Prerequisites:** Node.js 18+, Grammarly Pro account, [Browser Use Cloud](https://cloud.browser-use.com) account
 
@@ -96,12 +126,14 @@ claude mcp add grammarly -- node $(pwd)/dist/server.js
 
 ## Features
 
-- **Dual provider support**: Stagehand + Browserbase (default) or Browser Use Cloud (fallback)
-- **Session persistence**: Browserbase contexts preserve Grammarly login across sessions
+- **Triple provider support**: Stagehand + Browserbase (cloud, recommended), Local Playwright (local browser), or Browser Use Cloud (cloud, legacy)
+- **Session persistence**: Browserbase contexts and local user data directories preserve Grammarly login across sessions
 - **Self-healing automation**: Stagehand adapts to DOM changes automatically
+- **Native Playwright automation**: Local provider uses deterministic selector-based automation without LLM overhead
 - **Multi-LLM support**: Separate providers for browser automation (`STAGEHAND_LLM_PROVIDER`) and text rewriting (`REWRITE_LLM_PROVIDER`)
-- **Live debug URLs**: Real-time browser preview during execution
-- **Action caching**: Optional caching for faster repeated operations
+- **Live debug URLs**: Real-time browser preview during execution (Stagehand)
+- **Headless or headed mode**: Run local browser visibly or in background
+- **Action caching**: Optional caching for faster repeated operations (Stagehand)
 - **Structured output**: JSON or markdown response formats
 - **Progress notifications**: MCP 2025-11-25 progress tracking support
 
@@ -120,12 +152,18 @@ claude mcp add grammarly -- node $(pwd)/dist/server.js
   claude login
   ```
 
-### Stagehand Provider (Default)
+### Stagehand Provider (Cloud, Recommended)
 
 - [Browserbase](https://www.browserbase.com) account
 - `BROWSERBASE_API_KEY` and `BROWSERBASE_PROJECT_ID`
 
-### Browser Use Provider (Fallback)
+### Local Playwright Provider
+
+- Playwright installed (`pnpm playwright install chromium`)
+- Local Chromium browser
+- Manual Grammarly login on first run (stored in user data directory)
+
+### Browser Use Provider (Cloud, Legacy)
 
 - [Browser Use Cloud](https://cloud.browser-use.com) account
 - `BROWSER_USE_API_KEY` and `BROWSER_USE_PROFILE_ID`
@@ -146,26 +184,38 @@ pnpm build
 
 ## Provider Selection
 
-This server supports two browser automation providers:
+This server supports three browser automation providers:
 
-| Feature | Stagehand (Default) | Browser Use Cloud |
-| --- | --- | --- |
-| Provider | Browserbase | Browser Use Cloud |
-| Automation | observe/act/extract | Natural language tasks |
-| Self-healing | Yes | Limited |
-| Session persistence | Context IDs | Profile sync |
-| Debug URL | Real-time | Per-task |
-| Action caching | Yes | No |
-| Reliability | Higher | Moderate |
+| Feature | Stagehand (Cloud) | Local Playwright | Browser Use (Cloud) |
+| --- | --- | --- | --- |
+| Provider | Browserbase | Local browser | Browser Use Cloud |
+| Automation | observe/act/extract | Native selectors | Natural language |
+| Self-healing | Yes | No | Limited |
+| Session persistence | Context IDs | User data dir | Profile sync |
+| Debug URL | Real-time | N/A | Per-task |
+| Action caching | Yes | No | No |
+| Setup complexity | Moderate | Low | Moderate |
+| Cost | Cloud (paid) | Free | Cloud (paid) |
+| Reliability | Highest | High | Moderate |
+| LLM required | Yes | No | Yes |
 
-### When to Use Stagehand
+### When to Use Stagehand (Cloud)
 
-- Production workloads requiring reliability
+- Production workloads requiring maximum reliability
 - Need session persistence to avoid re-login overhead
 - Want real-time debug visibility
 - Require self-healing for Grammarly UI changes
+- Comfortable with cloud costs
 
-### When to Use Browser Use Cloud
+### When to Use Local Playwright
+
+- Want to avoid cloud costs
+- Prefer local browser control and privacy
+- Don't need LLM-powered UI interactions
+- Acceptable manual login on first run
+- Need fast, deterministic automation
+
+### When to Use Browser Use Cloud (Legacy)
 
 - Existing Browser Use Cloud setup
 - Prefer simpler natural language task descriptions
@@ -174,8 +224,9 @@ This server supports two browser automation providers:
 Set the provider via environment variable:
 
 ```bash
-BROWSER_PROVIDER=stagehand  # Default
-BROWSER_PROVIDER=browser-use  # Fallback
+BROWSER_PROVIDER=stagehand        # Cloud (recommended)
+BROWSER_PROVIDER=local-playwright # Local browser
+BROWSER_PROVIDER=browser-use      # Cloud (legacy)
 ```
 
 ---
@@ -192,7 +243,7 @@ BROWSER_PROVIDER=browser-use  # Fallback
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `BROWSER_PROVIDER` | No | `stagehand` | `stagehand` or `browser-use` |
+| `BROWSER_PROVIDER` | No | `stagehand` | `stagehand`, `local-playwright`, or `browser-use` |
 
 ### Stagehand + Browserbase
 
@@ -209,6 +260,16 @@ Required when `BROWSER_PROVIDER=stagehand`:
 | `GOOGLE_GENERATIVE_AI_API_KEY` | No\* | Google API key for Gemini models. Also accepts `GEMINI_API_KEY` |
 
 \* Required when using Google/Gemini models (the default). Get from [aistudio.google.com](https://aistudio.google.com/apikey).
+
+### Local Playwright
+
+Required when `BROWSER_PROVIDER=local-playwright`:
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `LOCAL_BROWSER_HEADLESS` | No | Run browser in headless mode. Default: `true`. Set to `false` to see browser UI. |
+| `LOCAL_BROWSER_USER_DATA_DIR` | No | Directory for persistent browser data (login state). If not set, uses temp directory (requires login every run). |
+| `LOCAL_BROWSER_EXECUTABLE_PATH` | No | Path to Chromium executable. If not set, uses Playwright's bundled browser. |
 
 ### Browser Use Cloud
 

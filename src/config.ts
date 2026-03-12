@@ -53,7 +53,7 @@ export interface AppConfig {
   ignoreSystemEnv: boolean;
 
   // Browser provider selection
-  browserProvider: "stagehand" | "browser-use";
+  browserProvider: "stagehand" | "browser-use" | "local-playwright";
 
   // Browser Use Cloud (fallback provider)
   browserUseApiKey: string | undefined;
@@ -66,6 +66,11 @@ export interface AppConfig {
   browserbaseContextId: string | undefined;
   stagehandModel: string | undefined;
   stagehandCacheDir: string | undefined;
+
+  // Local Playwright (local browser provider)
+  localBrowserHeadless: boolean;
+  localBrowserUserDataDir: string;
+  localBrowserExecutablePath: string | undefined;
 
   // Separate LLM provider controls
   stagehandLlmProvider: LLMProvider | undefined;
@@ -108,8 +113,10 @@ const EnvSchema = z.object({
     )
     .default(false),
 
-  // Provider selection: "stagehand" (default) or "browser-use" (fallback)
-  BROWSER_PROVIDER: z.enum(["stagehand", "browser-use"]).default("stagehand"),
+  // Provider selection: "stagehand" (default), "browser-use" (fallback), or "local-playwright"
+  BROWSER_PROVIDER: z
+    .enum(["stagehand", "browser-use", "local-playwright"])
+    .default("stagehand"),
 
   // Browser Use Cloud (required when BROWSER_PROVIDER=browser-use)
   BROWSER_USE_API_KEY: z.string().optional(),
@@ -122,6 +129,16 @@ const EnvSchema = z.object({
   BROWSERBASE_CONTEXT_ID: z.string().optional(),
   STAGEHAND_MODEL: z.string().default("gemini-2.5-flash"),
   STAGEHAND_CACHE_DIR: z.string().optional(),
+
+  // Local Playwright (optional, for BROWSER_PROVIDER=local-playwright)
+  LOCAL_BROWSER_HEADLESS: z
+    .preprocess(
+      (val) => val === "true" || val === true || val === "1",
+      z.boolean().default(true),
+    )
+    .default(true),
+  LOCAL_BROWSER_USER_DATA_DIR: z.string().default(".grammarly-browser-data"),
+  LOCAL_BROWSER_EXECUTABLE_PATH: z.string().optional(),
 
   // Separate LLM provider controls
   STAGEHAND_LLM_PROVIDER: z
@@ -242,6 +259,11 @@ export const config: AppConfig = {
   browserbaseContextId: env.BROWSERBASE_CONTEXT_ID,
   stagehandModel: env.STAGEHAND_MODEL,
   stagehandCacheDir: env.STAGEHAND_CACHE_DIR,
+
+  // Local Playwright
+  localBrowserHeadless: env.LOCAL_BROWSER_HEADLESS,
+  localBrowserUserDataDir: env.LOCAL_BROWSER_USER_DATA_DIR,
+  localBrowserExecutablePath: env.LOCAL_BROWSER_EXECUTABLE_PATH,
 
   // Separate LLM provider controls
   stagehandLlmProvider: env.STAGEHAND_LLM_PROVIDER,

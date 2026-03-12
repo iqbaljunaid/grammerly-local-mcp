@@ -73,7 +73,7 @@ tests/
 
 ## Architecture
 
-Single-tool MCP server with dual browser automation providers:
+Single-tool MCP server with three browser automation providers:
 
 ```text
 MCP Server (stdio transport)
@@ -83,31 +83,40 @@ MCP Server (stdio transport)
         │    │
         │    └── browser/provider.ts  (provider abstraction)
         │        │
-        │        ├── stagehand/  (PRIMARY - default)
+        │        ├── stagehand/  (CLOUD - recommended)
         │        │   ├── index.ts         (StagehandProvider)
         │        │   ├── sessionManager.ts (Browserbase sessions/contexts)
         │        │   ├── grammarlyTask.ts  (observe->act->extract)
         │        │   └── schemas.ts        (Zod extraction schemas)
         │        │
-        │        └── browserUseProvider.ts  (FALLBACK)
+        │        ├── localPlaywright/  (LOCAL - native automation)
+        │        │   ├── index.ts         (LocalPlaywrightProvider)
+        │        │   ├── sessionManager.ts (persistent browser contexts)
+        │        │   └── grammarlyTask.ts  (native Playwright selectors)
+        │        │
+        │        └── browserUseProvider.ts  (CLOUD - legacy)
         │            └── grammarlyTask.ts (Browser Use Cloud)
         │
         ├── llm/
         │   ├── stagehandLlm.ts   (multi-provider LLM for Stagehand)
         │   └── rewriteClient.ts  (multi-provider LLM for text rewrites)
         │
-        └── config.ts  (dual-provider env validation, logging)
+        └── config.ts  (tri-provider env validation, logging)
 ```
 
 ## Provider Selection
 
-Set via `BROWSER_PROVIDER` env var: `stagehand` (default) or `browser-use`.
+Set via `BROWSER_PROVIDER` env var: `stagehand` (default), `local-playwright`, or `browser-use`.
 
-**Stagehand (default):** Browserbase cloud browsers with deterministic
+**Stagehand (cloud, recommended):** Browserbase cloud browsers with deterministic
 observe->act->extract pattern. Supports session persistence, self-healing,
 action caching.
 
-**Browser Use (fallback):** Browser Use Cloud with natural language tasks.
+**Local Playwright (local):** Uses local Chromium browser with native
+Playwright selectors. No LLM required for browser automation. Persistent user
+data directory maintains login state.
+
+**Browser Use (cloud, legacy):** Browser Use Cloud with natural language tasks.
 Simpler setup, less reliable for production.
 
 ## Execution Flow
@@ -122,7 +131,7 @@ Simpler setup, less reliable for production.
 6. extract() with Zod schema to get structured scores
 7. Close session; context persists for future use
 
-**Optimization loop (both providers):**
+**Optimization loop (all providers):
 
 1. Create browser session
 2. Score original text (iteration 0)
@@ -131,6 +140,20 @@ Simpler setup, less reliable for production.
    - Re-score via Grammarly UI
    - Break early if thresholds met
 4. Claude generates final summary
+
+**Local Playwright path:**
+
+1. Launch persistent browser context with userDataDir (preserves login)
+2. Create session (reuses existing browser + context)
+3. Navigate to grammarly.com/grammar-check
+4. Native Playwright selectors to:
+   - Click new document button (5 selector attempts)
+   - Find editor iframe (4 selector attempts)
+   - Fill/type text (conditional: fill() if <500 chars, type() if longer)
+   - Click AI detection button (6 attempts, optional - logs warning if not found)
+   - Wait 3000ms for results
+   - Extract scores with native text content (4 AI + 5 plagiarism + 4 overall selectors)
+5. Close session; browser + context remain open for reuse
 
 ## Key Conventions
 
@@ -151,7 +174,7 @@ Simpler setup, less reliable for production.
 
 ### Provider Config
 
-- `BROWSER_PROVIDER` - `stagehand` (default) or `browser-use`
+- `BROWSER_PROVIDER` - `stagehand` (default), `local-playwright`, or `browser-use`
 
 ### Stagehand (when BROWSER_PROVIDER=stagehand)
 
@@ -166,6 +189,12 @@ Simpler setup, less reliable for production.
 
 - `BROWSER_USE_API_KEY` - Required. From cloud.browser-use.com
 - `BROWSER_USE_PROFILE_ID` - Required. Synced profile with Grammarly login
+
+### Local Playwright (when BROWSER_PROVIDER=local-playwright)
+
+- `LOCAL_BROWSER_HEADLESS` - Optional. Run headless (default: `true`). Set `false` to see browser.
+- `LOCAL_BROWSER_USER_DATA_DIR` - Optional. Persistent user data directory for login state. If not set, uses temp dir (requires login every run).
+- `LOCAL_BROWSER_EXECUTABLE_PATH` - Optional. Path to custom Chromium. If not set, uses Playwright's bundled browser.
 
 ### LLM Provider Controls
 
@@ -205,6 +234,9 @@ If not set, auto-detects from API keys (OpenAI > Google > Anthropic > Claude Cod
 | `src/browser/stagehand/sessionManager.ts` | Browserbase session/context lifecycle      |
 | `src/browser/stagehand/grammarlyTask.ts`  | Grammarly automation (observe/act/extract) |
 | `src/browser/stagehand/schemas.ts`        | Zod schemas for score extraction           |
+| `src/browser/localPlaywright/index.ts`    | LocalPlaywrightProvider implementation     |
+| `src/browser/localPlaywright/sessionManager.ts` | Local browser context lifecycle     |
+| `src/browser/localPlaywright/grammarlyTask.ts` | Grammarly automation (native selectors) |
 | `src/browser/browserUseProvider.ts`       | Browser Use provider (fallback)            |
 | `src/llm/stagehandLlm.ts`                 | Multi-provider LLM client for Stagehand    |
 | `src/llm/rewriteClient.ts`                | Multi-provider LLM client for text rewriting |

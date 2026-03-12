@@ -12,6 +12,9 @@ dist/
 .env.local
 .env.*.local
 
+# Local browser data directory (Playwright persistent context)
+.grammarly-browser-data/
+
 # Logs
 logs/
 *.log
